@@ -7,9 +7,9 @@ const NOTA = { english: 'Yes, you can push them now.', tip: '"Subirlos" here is 
 
 /** Lo que está debajo del mod: el modelo (con la respuesta que se le dé) y lo que dibuja el engine. */
 function mundo (on: On, responder: (prompt: string) => string | null = () => JSON.stringify(NOTA)) {
-  const pedidos: { model: string; prompt: string }[] = []
+  const pedidos: { model: string; prompt: string; schema?: Record<string, unknown> }[] = []
   on('model.complete', ($, e) => {
-    pedidos.push({ model: e.model, prompt: e.prompt })
+    pedidos.push({ model: e.model, prompt: e.prompt, schema: e.schema })
     const texto = responder(e.prompt)
     return (texto === null
       ? { value: { isAnswered: false, reason: 'api-error', usage: {} } }
@@ -33,12 +33,20 @@ const banda = ($: Engine) =>
     viewport: { columns: 160, rows: 40 },
   })
 
-/** El texto de cada renglón que dibujó la banda, en orden; lo del engine sale como «[engine]». */
+/**
+ * El texto de cada renglón que dibujó la banda, en orden; lo del engine sale como «[engine]».
+ * Desde 2.1.333 el árbol trae la parte de cada plugin como su propio Box (`part.plugin`): la del mod se abre.
+ */
 async function renglones (ui: Awaited<ReturnType<typeof banda>>) {
-  type Nodo = string | { type?: string; children?: Nodo[] }
+  type Nodo = string | { type?: string; children?: Nodo[]; part?: { plugin?: string } }
   const plano = (n: Nodo): string => (typeof n === 'string' ? n : (n.children ?? []).map(plano).join(''))
-  const raiz = await ui.find({ type: 'Box' })
-  return ((raiz?.children ?? []) as Nodo[]).map(h => (typeof h !== 'string' && h.type === 'Box' ? '[engine]' : plano(h)))
+  const abrir = (hijos: Nodo[]): string[] => hijos.flatMap(h => {
+    if (typeof h === 'string') return [h]
+    if (h.part?.plugin === 'ingles') return abrir(h.children ?? [])
+    return h.type === 'Box' || h.type === 'engine' ? ['[engine]'] : [plano(h)]
+  })
+  const raiz = (await ui.drawn()) as unknown as { children?: Nodo[] }
+  return abrir(raiz.children ?? [])
 }
 
 test('sin mensajes todavía, la banda es la del engine', async ($, on) => {
@@ -58,7 +66,7 @@ test('cada mensaje deja English y Tip en dos renglones, encima de lo que ya hab�
   expect(r[1]).toBe(`💡 Tip: ${NOTA.tip}`)
   expect(r[r.length - 1]).toBe('[engine]')
   // Va con el modelo de la opción y sin el marcador de la imagen
-  expect(m.pedidos).toEqual([{ model: 'haiku', prompt: 'si ya puedes subirlos' }])
+  expect(m.pedidos).toMatchObject([{ model: 'haiku', prompt: 'si ya puedes subirlos' }])
 })
 
 test('los dos renglones van del color de la opción (cian por defecto)', async ($, on) => {
@@ -96,4 +104,11 @@ test('si el modelo falla, lo dice en un renglón y no rompe la banda', async ($,
   const r = await renglones(await banda($))
   expect(r[0]).toContain('no se pudo generar')
   expect(r[r.length - 1]).toBe('[engine]')
+})
+
+test('la nota se pide con JSON schema: english y tip obligatorios', async ($, on) => {
+  const m = mundo(on)
+  await enviar($, 'hola, revisa esto')
+  await new Promise(r => setTimeout(r, 20))
+  expect(m.pedidos[0]?.schema).toMatchObject({ type: 'object', required: ['english', 'tip'], additionalProperties: false })
 })

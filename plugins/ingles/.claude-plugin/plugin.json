@@ -1,6 +1,6 @@
 {
   "name": "ingles",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "English note sobre el prompt: cada mensaje que envías, traducido o corregido al inglés y con un tip de gramática o vocabulario, en dos renglones de color.",
   "types": "./types/index.d.ts",
   "userConfig": {

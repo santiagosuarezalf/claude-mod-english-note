@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Estado } from '../types'
-import { leerNota, SISTEMA, textoACorregir } from './nota'
+import { ESQUEMA, leerNota, SISTEMA, textoACorregir } from './nota'
 
 const estado = atom({ plugin: 'ingles', key: 'estado' } as const, { tipo: 'vacio' } as Estado)
 
@@ -20,6 +20,7 @@ async function generar ($: EngineInterface, texto: string, id: number, modelo: s
     system: SISTEMA,
     prompt: texto,
     maxTokens: MAX_SALIDA,
+    schema: ESQUEMA,
     timeoutMs: ESPERA_MAX_MS,
   })
   if (id !== ultimo) return
